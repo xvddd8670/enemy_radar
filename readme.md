@@ -1,6 +1,6 @@
 # Enemy Radar
 
-A simple upgradeable enemy radar for **Selaco 0.92c**
+A simple upgradeable enemy radar for **Selaco**
 
 
 ## Features

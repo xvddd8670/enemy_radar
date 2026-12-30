@@ -1,6 +1,8 @@
 # Enemy Radar
 
 A simple upgradeable enemy radar for **Selaco 0.92c**.
+Сreated with AI
+
 
 ## Features
 
@@ -8,6 +10,10 @@ A simple upgradeable enemy radar for **Selaco 0.92c**.
 - Faint distance rings every 500 units
 - Range upgrades bought with Weapon Parts
 - Square or circle shape, adjustable position, size and opacity
+
+## Notes & Warnings
+* **Save Compatibility:** Disabling this mod mid-playthrough may corrupt your save files (untested).
+* **Platform:** Tested on Linux.
 
 ## Installation
 

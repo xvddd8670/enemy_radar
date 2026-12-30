@@ -1,7 +1,6 @@
 # Enemy Radar
 
-A simple upgradeable enemy radar for **Selaco 0.92c**.
-Сreated with AI
+A simple upgradeable enemy radar for **Selaco 0.92c**
 
 
 ## Features
@@ -12,8 +11,8 @@ A simple upgradeable enemy radar for **Selaco 0.92c**.
 - Square or circle shape, adjustable position, size and opacity
 
 ## Notes & Warnings
-* **Save Compatibility:** Disabling this mod mid-playthrough may corrupt your save files (untested).
-* **Platform:** Tested on Linux.
+* Save Compatibility: Disabling this mod mid-playthrough may corrupt your save files (untested)
+* Сreated with AI
 
 ## Installation
 

@@ -1,0 +1,7 @@
+user int   radar_shape    = 1;    // 0 квадрат, 1 круг
+user float radar_opacity  = 0.8;
+user int   radar_corner   = 1;    // 0 лв, 1 пв, 2 лн, 3 пн
+user int   radar_offset_x = 30;
+user int   radar_offset_y = 30;
+user int   radar_size     = 10;   // радиус в % высоты экрана
+user int   radar_interval = 10;   // тиков между обновлениями (35 = 1 сек)

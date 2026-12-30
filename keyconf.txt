@@ -1,0 +1,6 @@
+addkeysection "Enemy Radar" enemy_radar_keys
+addmenukey "Radar shop" "openmenu radar_shop_menu"
+addmenukey "Radar settings" "openmenu enemy_radar_menu"
+
+defaultbind f7 "openmenu radar_shop_menu"
+defaultbind f8 "openmenu enemy_radar_menu"

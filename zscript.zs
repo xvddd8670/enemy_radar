@@ -6,6 +6,10 @@ class enemy_radar_handler : StaticEventHandler {
     // позиции врагов на момент последнего обновления
     Array<double> enemy_x;
     Array<double> enemy_y;
+    // номера линий карты, которые надо рисовать
+    Array<int> wall_ids;
+    // обновить списки сразу, не дожидаясь интервала
+    bool need_update;
 
     clearscope static double get_option(String cvar_name) {
         return CVar.GetCVar(cvar_name, players[consoleplayer]).GetFloat();
@@ -17,15 +21,40 @@ class enemy_radar_handler : StaticEventHandler {
         return 750 + (pawn ? pawn.CountInv("radar_level") : 0) * 500;
     }
 
+    // для цветов и целых настроек
+    clearscope static int get_int(String cvar_name) {
+        return CVar.GetCVar(cvar_name, players[consoleplayer]).GetInt();
+    }
+
+    // выбранный масштаб, но не больше купленного (-1 = максимальный)
+    clearscope static double get_view_range() {
+        int zoom = get_int("radar_zoom");
+        double max_range = get_range();
+        return zoom < 0 ? max_range : min(750 + zoom * 500, max_range);
+    }
+
     clearscope static int get_price(int lvl) {
         return 150 + lvl * 100; // 150, 250, 350
     }
 
     // покупка меняет игру, поэтому идёт через сетевое событие
     override void NetworkProcess(ConsoleEvent e) {
-        if (e.name != "radar_buy") return;
         let pawn = players[e.player].mo;
         if (!pawn) return;
+
+        // переключение по кругу между купленными дальностями
+        if (e.name == "radar_zoom") {
+            let zoom_cvar = CVar.GetCVar("radar_zoom", players[e.player]);
+            int max_zoom = pawn.CountInv("radar_level");
+            int zoom = zoom_cvar.GetInt();
+            if (zoom < 0 || zoom > max_zoom) zoom = max_zoom;
+            zoom = (zoom + 1) % (max_zoom + 1);
+            zoom_cvar.SetInt(zoom == max_zoom ? -1 : zoom);
+
+            need_update = true;
+            return;
+        }
+        if (e.name != "radar_buy") return;
 
         int lvl = pawn.CountInv("radar_level");
         int price = get_price(lvl);
@@ -38,23 +67,64 @@ class enemy_radar_handler : StaticEventHandler {
     override void WorldLoaded(WorldEvent e) {
         enemy_x.Clear();
         enemy_y.Clear();
+        wall_ids.Clear();
+    }
+
+    // есть ли у линии пол примерно на высоте игрока
+    bool is_near_height(Line wall, double z, double max_height) {
+        if (abs(wall.frontsector.floorplane.ZatPoint(wall.v1.p) - z) <= max_height) return true;
+        return wall.backsector && abs(wall.backsector.floorplane.ZatPoint(wall.v1.p) - z) <= max_height;
+    }
+
+    // стена, уступ, дверь или преграда (обычные границы секторов не нужны)
+    bool is_wall(Line wall) {
+        if (!wall.backsector || (wall.flags & (Line.ML_BLOCKING | Line.ML_SECRET))) return true;
+        Vector2 pos = wall.v1.p;
+        double front_floor = wall.frontsector.floorplane.ZatPoint(pos);
+        double back_floor = wall.backsector.floorplane.ZatPoint(pos);
+        double gap = min(wall.frontsector.ceilingplane.ZatPoint(pos), wall.backsector.ceilingplane.ZatPoint(pos))
+                     - max(front_floor, back_floor);
+        return abs(front_floor - back_floor) > 24 || gap < 56;
+    }
+
+    void collect_walls(Actor pawn, double reach) {
+        wall_ids.Clear();
+        if (get_option("radar_map") == 0) return;
+        double max_height = get_option("radar_max_height");
+
+        for (int i = 0; i < level.lines.Size(); i++) {
+            Line wall = level.lines[i];
+            // только разведанные и не скрытые
+            if (!(wall.flags & Line.ML_MAPPED) || (wall.flags & Line.ML_DONTDRAW)) continue;
+
+            Vector2 a = wall.v1.p;
+            Vector2 b = wall.v2.p;
+            if (min(a.x, b.x) > pawn.pos.x + reach || max(a.x, b.x) < pawn.pos.x - reach) continue;
+            if (min(a.y, b.y) > pawn.pos.y + reach || max(a.y, b.y) < pawn.pos.y - reach) continue;
+
+            if (is_wall(wall) && is_near_height(wall, pawn.pos.z, max_height)) wall_ids.Push(i);
+        }
     }
 
     override void WorldTick() {
         int interval = max(1, int(get_option("radar_interval")));
-        if (level.maptime % interval != 0) return;
+        if (level.maptime % interval != 0 && !need_update) return;
+        need_update = false;
 
         enemy_x.Clear();
         enemy_y.Clear();
         let pawn = players[consoleplayer].mo;
         if (!pawn) return;
 
-        double radar_range = get_range();
+        double radar_range = get_view_range();
+        collect_walls(pawn, radar_range * 1.5);
+        double max_height = get_option("radar_max_height");
         // 1.5 - чтобы захватить углы повёрнутого квадрата
         let it = BlockThingsIterator.Create(pawn, radar_range * 1.5);
         while (it.Next()) {
             let mo = it.thing;
-            if (mo && mo.bIsMonster && mo.health > 0 && !mo.bFriendly && !mo.bDormant) {
+            if (mo && mo.bIsMonster && mo.bShootable && !mo.bCorpse && mo.health > 0 && !mo.bFriendly && !mo.bDormant
+                && abs(mo.pos.z - pawn.pos.z) <= max_height) {
                 enemy_x.Push(mo.pos.x);
                 enemy_y.Push(mo.pos.y);
             }
@@ -69,6 +139,43 @@ class enemy_radar_handler : StaticEventHandler {
             Screen.Dim("White", alpha, center_x + int(round(cos(angle) * ring_radius)) - 1,
                        center_y + int(round(sin(angle) * ring_radius)) - 1, 2, 2);
         }
+    }
+
+    // сужает видимую часть отрезка [t0, t1] по одной оси квадрата
+    ui double, double clip_axis(double start, double delta, double size, double t0, double t1) {
+        if (delta == 0) {
+            if (abs(start) > size) return 1, 0;
+            return t0, t1;
+        }
+        double first = (-size - start) / delta;
+        double second = (size - start) / delta;
+        return max(t0, min(first, second)), min(t1, max(first, second));
+    }
+
+    // обрезает отрезок по кругу или квадрату радара
+    ui bool, Vector2, Vector2 clip_line(Vector2 a, Vector2 b, double size, bool is_circle) {
+        Vector2 d = b - a;
+        double t0 = 0;
+        double t1 = 1;
+        if (is_circle) {
+            double qa = d.x * d.x + d.y * d.y;
+            double qb = 2 * (a.x * d.x + a.y * d.y);
+            double disc = qb * qb - 4 * qa * (a.x * a.x + a.y * a.y - size * size);
+            if (qa == 0 || disc <= 0) return false, a, b;
+            t0 = max(t0, (-qb - sqrt(disc)) / (2 * qa));
+            t1 = min(t1, (-qb + sqrt(disc)) / (2 * qa));
+        } else {
+            [t0, t1] = clip_axis(a.x, d.x, size, t0, t1);
+            [t0, t1] = clip_axis(a.y, d.y, size, t0, t1);
+        }
+        return t0 < t1, a + d * t0, a + d * t1;
+    }
+
+    // мировые координаты -> (вправо, вперёд) относительно взгляда
+    ui Vector2 to_radar(Vector2 pos, Vector3 view_pos, double angle) {
+        double dx = pos.x - view_pos.x;
+        double dy = pos.y - view_pos.y;
+        return (dx * sin(angle) - dy * cos(angle), dx * cos(angle) + dy * sin(angle));
     }
 
     override void RenderOverlay(RenderEvent e) {
@@ -94,16 +201,40 @@ class enemy_radar_handler : StaticEventHandler {
         } else {
             Screen.Dim("Black", opacity * 0.6, center_x - radius, center_y - radius, radius * 2, radius * 2);
         }
-        Screen.Dim("Green", opacity, center_x - 3, center_y - 3, 6, 6);
-
-        double radar_range = get_range();
+        double radar_range = get_view_range();
         double a = e.ViewAngle;
 
         // кольца расстояний каждые 500 единиц
-        for (int ring_dist = 500; ring_dist < radar_range; ring_dist += 500) {
+        bool show_rings = get_int("radar_rings") != 0;
+        for (int ring_dist = 500; show_rings && ring_dist < radar_range; ring_dist += 500) {
             double ring_radius = radius * ring_dist / radar_range;
             draw_ring(center_x, center_y, ring_radius, opacity * 0.15);
         }
+
+        // стены поверх колец
+        double map_scale = radius / radar_range;
+        int map_alpha = int(255 * opacity * get_option("radar_map_opacity"));
+        Color wall_color = get_int("radar_wall_color");
+        for (int i = 0; i < wall_ids.Size(); i++) {
+            Line wall = level.lines[wall_ids[i]];
+            bool visible;
+            Vector2 line_start;
+            Vector2 line_end;
+            [visible, line_start, line_end] = clip_line(to_radar(wall.v1.p, e.ViewPos, a),
+                                                        to_radar(wall.v2.p, e.ViewPos, a), radar_range, is_circle);
+            if (!visible) continue;
+
+            Screen.DrawThickLine(center_x + int(line_start.x * map_scale), center_y - int(line_start.y * map_scale),
+                                 center_x + int(line_end.x * map_scale), center_y - int(line_end.y * map_scale),
+                                 2, wall_color, map_alpha);
+        }
+        int player_size = get_int("radar_player_size");
+        Color player_color = get_int("radar_player_color");
+        Screen.Dim(player_color, opacity, center_x - player_size / 2, center_y - player_size / 2,
+                   player_size, player_size);
+
+        int enemy_size = get_int("radar_enemy_size");
+        Color enemy_color = get_int("radar_enemy_color");
 
         for (int i = 0; i < enemy_x.Size(); i++) {
             double dx = enemy_x[i] - e.ViewPos.x;
@@ -117,7 +248,7 @@ class enemy_radar_handler : StaticEventHandler {
 
             int x = center_x + int(right / radar_range * radius);
             int y = center_y - int(forward / radar_range * radius);
-            Screen.Dim("Red", opacity, x - 3, y - 3, 6, 6);
+            Screen.Dim(enemy_color, opacity, x - enemy_size / 2, y - enemy_size / 2, enemy_size, enemy_size);
         }
     }
 }

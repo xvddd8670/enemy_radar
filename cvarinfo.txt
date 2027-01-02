@@ -5,3 +5,15 @@ user int   radar_offset_x = 30;
 user int   radar_offset_y = 30;
 user int   radar_size     = 10;   // радиус в % высоты экрана
 user int   radar_interval = 10;   // тиков между обновлениями (35 = 1 сек)
+
+user int   radar_max_height   = 128;  // разница высот, дальше которой не рисуем
+user bool  radar_map          = true; // мини-карта
+user float radar_map_opacity  = 0.7;
+
+user int   radar_player_size  = 4;
+user color radar_player_color = "00 ff 00";
+user int   radar_enemy_size   = 4;
+user color radar_enemy_color  = "ff 00 00";
+user color radar_wall_color   = "1e 3c aa";
+user bool  radar_rings        = true;
+user int   radar_zoom         = -1;   // выбранный уровень дальности, -1 = максимальный

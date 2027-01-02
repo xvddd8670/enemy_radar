@@ -12,6 +12,9 @@ OptionValue "radar_corners" {
 
 OptionMenu "enemy_radar_menu" {
     Title "Enemy Radar"
+    Control "Open radar upgrades", "openmenu radar_shop_menu"
+    Control "Cycle radar range", "netevent radar_zoom"
+    StaticText " "
     Option "Shape", "radar_shape", "radar_shapes"
     Slider "Opacity", "radar_opacity", 0.1, 1.0, 0.1, 1
     Option "Corner", "radar_corner", "radar_corners"
@@ -19,8 +22,20 @@ OptionMenu "enemy_radar_menu" {
     Slider "Vertical offset", "radar_offset_y", 0, 500, 10, 0
     Slider "Size", "radar_size", 5, 25, 1, 0
     Slider "Update interval (ticks)", "radar_interval", 1, 70, 1, 0
+    StaticText " "
+    Option "Mini-map", "radar_map", "OnOff"
+    Slider "Wall opacity", "radar_map_opacity", 0.1, 1.0, 0.1, 1
+    ColorPicker "Wall color", "radar_wall_color"
+    Slider "Max height difference", "radar_max_height", 32, 512, 16, 0
+    StaticText " "
+    Slider "Player dot size", "radar_player_size", 2, 10, 1, 0
+    ColorPicker "Player dot color", "radar_player_color"
+    Slider "Enemy dot size", "radar_enemy_size", 2, 10, 1, 0
+    ColorPicker "Enemy dot color", "radar_enemy_color"
+    Option "Distance rings", "radar_rings", "OnOff"
 }
 
-AddOptionMenu "OptionsMenu" {
-    Submenu "Enemy Radar", "enemy_radar_menu"
+AddOptionMenu "ModOptionsMenu" {
+    ModHeader "Enemy Radar", "custom mod", "$ENEMY_RADAR_DESC", "rdr_logo", "$ENEMY_RADAR_README"
+    Submenu "Enemy Radar Options", "enemy_radar_menu"
 }

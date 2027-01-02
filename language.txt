@@ -1,0 +1,4 @@
+[enu default]
+
+ENEMY_RADAR_DESC = "Shows nearby enemies on an on-screen radar. Buy range upgrades with weapon parts.";
+ENEMY_RADAR_README = "Readme";
